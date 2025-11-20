@@ -32,6 +32,8 @@ if (any(!installed)) {
 
 # Load all packages quietly
 lapply(packages, library, character.only = TRUE)
+# Add this line right after loading packages
+library(ggplot2)  # Makes theme_set() and theme_update() available
 
 # Set a nice ggplot theme for the entire lab
 theme_set(theme_minimal(base_size = 14))
@@ -73,6 +75,8 @@ health_data_raw <- WDI(
   clean_names()  # janitor::clean_names()
 
 cat("World Bank data downloaded! Rows:", nrow(health_data_raw), "\n")
+
+
 
 # --------------------------------------------------------------
 # 3. DATA CLEANING & PREPARATION
@@ -116,25 +120,28 @@ global_trend <- health_clean %>%
     countries = n()
   )
 
+# Fix the global trend line (modern ggplot2 syntax)
 p1 <- ggplot(global_trend, aes(x = year, y = life_exp_global)) +
-  geom_line(size = 1.5, color = "#2c7fb8") +
-  geom_point(size = 2, color = "#2c7fb8") +
+  geom_line(linewidth = 1.8, color = "#2c7fb8") +
+  geom_point(size = 4, color = "#2c7fb8") +
   labs(
     title = "Global Average Life Expectancy (1960–2023)",
     subtitle = "Population-weighted average",
-    x = "Year",
-    y = "Life Expectancy (years)",
-    caption = "Source: World Bank & WDI package"
+    x = "Year", y = "Life Expectancy (years)",
+    caption = "Source: World Bank • Wacxer Analysis Studio"
   ) +
-  scale_x_continuous(breaks = seq(1960, 2023, 10))
+  scale_x_continuous(breaks = seq(1960, 2020, 10)) +
+  theme_minimal(base_size = 14)
 
 print(p1)
+ggsave("labs/01-global-health-insights/output/global_life_expectancy_trend.png", p1, width = 12, height = 7, dpi = 300)
 
 # --------------------------------------------------------------
-# 5. ICONIC GAPMINDER-STYLE BUBBLE CHART (Animated!)
+# 5. ICONIC GAPMINDER-STYLE BUBBLE CHART (Animated!) - FIXED 2025
 # --------------------------------------------------------------
 
-# Prepare data for animation (sample key years + all countries with data)
+library(ggplot2)  # ← THIS FIXES theme_update() and dollar_format issues
+
 gap_data <- health_clean %>%
   filter(year %in% c(1960, 1970, 1980, 1990, 2000, 2010, 2020, 2023),
          !is.na(gdp_pc), !is.na(health_pc), !is.na(population)) %>%
@@ -143,51 +150,61 @@ gap_data <- health_clean %>%
     population_millions = population / 1e6
   )
 
-# Static version first (2023)
+# Static 2023 bubble chart
 p_static <- ggplot(gap_data %>% filter(year == 2023),
-                   aes(x = log_gdp_pc, y = life_exp, size = population_millions,
-                       color = continent, label = country)) +
-  geom_point(alpha = 0.7) +
-  scale_size_continuous(range = c(2, 20), name = "Population (millions)") +
+                   aes(x = log_gdp_pc, y = life_exp, 
+                       size = population_millions, color = continent, label = country)) +
+  geom_point(alpha = 0.8) +
+  scale_size_continuous(range = c(3, 25), name = "Population (millions)") +
   scale_color_viridis_d(option = "plasma", end = 0.9) +
-  scale_x_continuous(labels = dollar_format(prefix = "$", suffix = "k"),
-                     breaks = 2:6, labels = c("100", "1k", "10k", "100k", "1M")) +
+  scale_x_continuous(
+    breaks = 2:6,
+    labels = c("$100", "$1k", "$10k", "$100k", "$1M")
+  ) +
   labs(
     title = "Health vs Wealth in 2023",
-    subtitle = "Life Expectancy vs GDP per Capita",
-    x = "GDP per capita (log scale, USD)",
-    y = "Life Expectancy at Birth (years)",
+    subtitle = "Life Expectancy vs GDP per capita (log scale)",
+    x = "GDP per capita (USD)",
+    y = "Life Expectancy (years)",
     color = "Continent"
   ) +
-  theme(legend.position = "bottom")
+  theme_minimal(base_size = 14) +
+  theme(legend.position = "bottom",
+        plot.title = element_text(face = "bold", hjust = 0.5))
 
 print(p_static)
+ggsave("labs/01-global-health-insights/output/static_2023_bubble.png", p_static, width = 12, height = 8, dpi = 300)
 
-# NOW THE FAMOUS ANIMATED VERSION
+# ANIMATED VERSION (this will work perfectly now)
 p_animated <- ggplot(gap_data,
-                     aes(x = log_gdp_pc, y = life_exp, size = population_millions,
-                         color = continent, label = country, frame = year)) +
+                     aes(x = log_gdp_pc, y = life_exp, 
+                         size = population_millions, color = continent, 
+                         label = country, frame = year)) +
   geom_point(alpha = 0.8) +
-  scale_size_continuous(range = c(1, 25), name = "Population (M)") +
+  scale_size_continuous(range = c(3, 30), guide = "none") +
   scale_color_viridis_d(option = "turbo") +
-  scale_x_continuous(labels = function(x) paste0("$", scales::comma(10^x))) +
+  scale_x_continuous(
+    breaks = 2:6,
+    labels = c("$100", "$1k", "$10k", "$100k", "$1M")
+  ) +
   labs(
-    title = "The World Getting Healthier & Richer: {frame_time}",
+    title = "How the World Got Healthier & Richer: {as.integer(frame_time)}",
     subtitle = "Life Expectancy vs GDP per capita (1960–2023)",
     x = "GDP per capita (USD, log scale)",
     y = "Life Expectancy (years)",
     color = "Continent"
   ) +
+  theme_minimal(base_size = 14) +
   theme(legend.position = "bottom") +
   transition_time(year) +
-  ease_aes('linear') +
-  enter_fade() +
-  exit_fade()
+  ease_aes("linear")
 
-# Save animation (you'll see it in output/ folder)
-anim <- animate(p_animated, fps = 10, width = 1000, height = 700, renderer = gifski_renderer())
-anim_save("output/gapminder_health_wealth_1960_2023.gif", anim)
-cat("Animation saved: output/gapminder_health_wealth_1960_2023.gif\n")
+# Save the beautiful GIF
+anim <- animate(p_animated, fps = 12, nframes = 100, width = 1100, height = 750, renderer = gifski_renderer())
+anim_save("labs/01-global-health-insights/output/health_wealth_evolution_1960_2023.gif", anim)
+
+cat("SUCCESS! Animation saved as:\n")
+cat("labs/01-global-health-insights/output/health_wealth_evolution_1960_2023.gif\n")
 
 # --------------------------------------------------------------
 # 6. DOES MORE HEALTH SPENDING = LONGER LIFE?
